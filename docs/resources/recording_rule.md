@@ -3,12 +3,12 @@
 page_title: "mistershell_recording_rule Resource - MisterShell"
 subcategory: ""
 description: |-
-  Manages a MisterShell recording rule.
+  Manages a MisterShell recording rule. Managing recording policy and storage on MisterShell 2.2.0 or later requires Pro or Enterprise.
 ---
 
 # mistershell_recording_rule (Resource)
 
-Manages a MisterShell recording rule.
+Manages a MisterShell recording rule. Managing recording policy and storage on MisterShell 2.2.0 or later requires Pro or Enterprise.
 
 ## Example Usage
 

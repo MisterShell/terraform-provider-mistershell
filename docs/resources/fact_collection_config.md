@@ -3,12 +3,12 @@
 page_title: "mistershell_fact_collection_config Resource - MisterShell"
 subcategory: ""
 description: |-
-  Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. configuration fields: is_enabled, display_order. ID is the catalog key.
+  Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. Configuration fields are is_enabled and display_order. ID is the catalog key. On MisterShell 2.2.0 and later, changes and restoration on destroy require Enterprise (facts.collect).
 ---
 
 # mistershell_fact_collection_config (Resource)
 
-Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. configuration fields: is_enabled, display_order. ID is the catalog key.
+Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. Configuration fields are is_enabled and display_order. ID is the catalog key. On MisterShell 2.2.0 and later, changes and restoration on destroy require Enterprise (facts.collect).
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ resource "mistershell_fact_collection_config" "collection" {
 
 ### Required
 
-- `configuration` (Dynamic, Sensitive) configuration fields: is_enabled, display_order. ID is the catalog key.
+- `configuration` (Dynamic, Sensitive) Configuration fields are is_enabled and display_order. ID is the catalog key. On MisterShell 2.2.0 and later, changes and restoration on destroy require Enterprise (facts.collect).
 - `id` (String) Existing object ID, stable catalog key, or local. This binding never creates the backend object.
 
 ### Read-Only

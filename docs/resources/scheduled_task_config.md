@@ -3,12 +3,12 @@
 page_title: "mistershell_scheduled_task_config Resource - MisterShell"
 subcategory: ""
 description: |-
-  Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. configuration fields: task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
+  Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. For automatic license refresh, use the scheduled task data source with task_type = "license_updater" and bind its numeric ID. Configuration fields include task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
 ---
 
 # mistershell_scheduled_task_config (Resource)
 
-Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. configuration fields: task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
+Binds configuration of an existing backend-owned object. Create captures originals and applies only configured fields; destroy restores those originals and never deletes the object. Removing a field restores and releases it. Import explicitly adopts current readable configuration. One binding per object/configuration surface. For automatic license refresh, use the scheduled task data source with task_type = "license_updater" and bind its numeric ID. Configuration fields include task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
 
 ## Example Usage
 
@@ -32,7 +32,7 @@ resource "mistershell_scheduled_task_config" "cleanup" {
 
 ### Required
 
-- `configuration` (Dynamic, Sensitive) configuration fields: task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
+- `configuration` (Dynamic, Sensitive) For automatic license refresh, use the scheduled task data source with task_type = "license_updater" and bind its numeric ID. Configuration fields include task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp.
 - `id` (String) Existing object ID, stable catalog key, or local. This binding never creates the backend object.
 
 ### Read-Only

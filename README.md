@@ -5,7 +5,8 @@ The MisterShell Terraform provider enables infrastructure-as-code management of 
 ## Requirements
 
 - [Terraform](https://www.terraform.io/downloads) >= 1.5
-- A running MisterShell 2.0.7 or newer instance; new 2.1.0 coverage targets MisterShell 2.1.0; existing features retain their documented backend minimums, as stated in the [CHANGELOG](CHANGELOG.md)
+- Terraform 1.11 or later for write-only subscription credentials
+- A running MisterShell 2.0.7 or newer instance. Subscription management and AI model options require MisterShell 2.2.0. Earlier features retain their [documented minimum versions](CHANGELOG.md).
 - A MisterShell API key (`apikey_` prefixed)
 
 For repeatable end-to-end verification, use `make test-disposable`; setup and
@@ -13,7 +14,14 @@ fixture requirements are in [the disposable test guide](testdata/disposable/READ
 
 ## Current API coverage
 
-Provider 2.1.0 adds Canary enrollment, custom services, built-in
+Provider 2.2.0 adds [subscription registration](docs/resources/license_subscription.md),
+[license management status](docs/data-sources/license_management.md),
+[subscription lookup](docs/data-sources/license_subscription.md) and
+[offline model options](docs/data-sources/ai_model_options.md).
+Use the top-level `model_id` for AI models. Review the
+[2.2.0 upgrade notes](CHANGELOG.md) before applying existing configurations.
+
+Provider 2.1.0 added Canary enrollment, custom services, built-in
 service overrides, alert policies and ordering; Syslog rules and ordering;
 license installation/status; file catalog folders/uploads; tree elements; and
 scoped notes. Matching data sources expose supported reads and catalogs.
@@ -48,7 +56,7 @@ including its configuration, as documented in its resource lifecycle.
 
 ## Installation
 
-Use the following version constraint for provider 2.1.0. For a local build,
+Use the following version constraint for provider 2.2.0. For a local build,
 use `make install` or the isolated demo workflow below.
 
 ```hcl
@@ -56,7 +64,7 @@ terraform {
   required_providers {
     mistershell = {
       source  = "MisterShell/mistershell"
-      version = "~> 2.1.0"
+      version = "~> 2.2.0"
     }
   }
 }
@@ -189,8 +197,7 @@ MISTERSHELL_URL=http://localhost:13000 MISTERSHELL_API_KEY=apikey_xxx make test
 
 Run the demo targets from the **MisterShell main worktree**, after its required
 release-image qualification. The demo builds this local provider and installs it
-into a private filesystem mirror with version **2.1.0**; its Terraform modules
-pin that exact version and do not download this provider from the registry.
+into a private filesystem mirror. The demo modules pin their own provider version.
 
 ```bash
 cd /path/to/mistershell-main

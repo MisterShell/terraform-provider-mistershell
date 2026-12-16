@@ -2,8 +2,14 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -76,7 +82,7 @@ func (r *AIModelResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"config": schema.DynamicAttribute{
-				Description: "Per-provider config as a native Terraform object. Common keys: api_key, base_url, context_window, api_version, region, deployment. Secrets such as api_key are write-only: they are masked as '***' by the API on read and stored from config, not read back. See the config field tables on this page.",
+				Description: "Provider settings including api_key, base_url, tls_verify, context_window, reasoning_effort, underlying_model, api_version and region. Use the top-level model_id for the model or deployment. Terraform stores configured secrets in sensitive state. Protect your state backend.",
 				Optional:    true,
 				Sensitive:   true,
 			},
@@ -250,4 +256,103 @@ func mapAIModelResponseToModel(model *client.AIModelResponse, m *AIModelResource
 	m.IsDefault = types.BoolValue(model.IsDefault)
 	m.CreatedAt = types.StringValue(model.CreatedAt)
 	m.UpdatedAt = types.StringValue(model.UpdatedAt)
+}
+
+// Keep the provider independent of changing model catalogs. Ask Core for
+// capabilities only when validating new settings or a potential legacy config.
+func (r *AIModelResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.client == nil {
+		return
+	}
+	var plan, old AIModelResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &old)...)
+	}
+	if resp.Diagnostics.HasError() || plan.Provider.IsUnknown() || plan.ModelID.IsUnknown() || plan.Config.IsUnknown() {
+		return
+	}
+	raw, err := dynamicToRawJSON(plan.Config)
+	if err != nil {
+		// Nested values may still be unknown during planning.
+		return
+	}
+	provider := plan.Provider.ValueString()
+	var previous *modelSettings
+	if plan.Provider.Equal(old.Provider) {
+		prior, err := dynamicToRawJSON(old.Config)
+		if err != nil {
+			return
+		}
+		previous = &modelSettings{}
+		if len(prior) > 0 && json.Unmarshal(prior, previous) != nil {
+			previous = nil
+		}
+	}
+	settings, problem := validateModelConfig(provider, raw, previous)
+	selection := client.AIModelSelection{Provider: provider}
+	if problem == nil {
+		if settings.Effort == "" || (plan.Provider.Equal(old.Provider) && plan.ModelID.Equal(old.ModelID) && plan.Config.Equal(old.Config)) {
+			return
+		}
+		selection.ModelID = plan.ModelID.ValueString()
+		selection.BaseURL = settings.BaseURL
+		selection.UnderlyingModel = settings.UnderlyingModel
+	}
+	options, err := r.client.ModelOptions(ctx, selection)
+	// Older Core can match /options as /{model_id} and reject POST with 405.
+	var apiErr *client.APIError
+	if client.IsNotFound(err) || (errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusMethodNotAllowed) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Cannot check AI model options", "Check Core availability, app.ai.read permission and the model settings.")
+		return
+	}
+	if problem != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("config"), "Invalid AI model configuration", problem.Error())
+	} else if !slices.Contains(options.ReasoningEfforts, settings.Effort) {
+		resp.Diagnostics.AddAttributeError(path.Root("config"), "Unsupported reasoning_effort", "Use an effort returned by mistershell_ai_model_options or omit the setting.")
+	}
+}
+
+type modelSettings struct {
+	ModelID         json.RawMessage `json:"model_id"`
+	BaseURL         string          `json:"base_url"`
+	UnderlyingModel string          `json:"underlying_model"`
+	Effort          string          `json:"reasoning_effort"`
+	TLSVerify       json.RawMessage `json:"tls_verify"`
+	Region          string          `json:"region"`
+}
+
+// Core allows unchanged legacy endpoints and missing regions on existing
+// models. Check them when creating, changing providers or editing the field.
+func validateModelConfig(provider string, raw []byte, previous *modelSettings) (modelSettings, error) {
+	var settings modelSettings
+	if len(raw) > 0 && json.Unmarshal(raw, &settings) != nil {
+		return settings, fmt.Errorf("config must be an object with string provider settings")
+	}
+	if settings.ModelID != nil {
+		return settings, fmt.Errorf("move config.model_id to the top-level model_id argument. Core discards nested model IDs")
+	}
+	if v := string(settings.TLSVerify); v != "" && v != "true" && v != "false" {
+		return settings, fmt.Errorf("tls_verify must be a boolean")
+	}
+	base := settings.BaseURL
+	changed := previous == nil || previous.BaseURL != base
+	if base != "" {
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || (changed && u.RawQuery != "") || u.Fragment != "" {
+			return settings, fmt.Errorf("use an HTTP or HTTPS base_url without credentials, query or fragment")
+		}
+		if provider == "ollama" && changed && !strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/v1") {
+			return settings, fmt.Errorf("Ollama base_url must end in /v1")
+		}
+	} else if changed && (provider == "ollama" || provider == "azure_openai") {
+		return settings, fmt.Errorf("provide a base_url reachable from Core")
+	}
+	if provider == "bedrock" && strings.TrimSpace(settings.Region) == "" && (previous == nil || previous.Region != "") {
+		return settings, fmt.Errorf("provide an AWS region for Bedrock")
+	}
+	return settings, nil
 }

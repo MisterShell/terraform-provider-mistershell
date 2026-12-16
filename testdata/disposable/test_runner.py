@@ -29,10 +29,10 @@ class DisposableRunnerTest(unittest.TestCase):
             fixture_dir.mkdir(parents=True)
             (fixture_dir / "conftest.py").write_text(
                 "import pytest\n"
-                "def startup():\n"
+                "def startup(request):\n"
                 f"    print({secret!r})\n"
                 f"    pytest.fail({secret!r})\n"
-                "    yield 'unused'\n"
+                "    return 'unused'\n"
                 "class Fixture:\n"
                 "    __wrapped__ = staticmethod(startup)\n"
                 "docker_container = Fixture()\n"

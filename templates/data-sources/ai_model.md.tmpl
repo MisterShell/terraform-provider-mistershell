@@ -23,7 +23,7 @@ Specify exactly one of:
 
 | argument | behavior |
 |---|---|
-| `id` | Direct lookup by integer ID. |
+| `id` | Exact lookup by integer ID. |
 | `name` | Exact-match lookup by name (fuzzy server search, then exact `name ==` filter). Errors if zero or more than one model matches. |
 
 ## Returned values
@@ -35,6 +35,7 @@ Specify exactly one of:
 | `model_provider` | Provider: one of `anthropic`, `azure_openai`, `bedrock`, `cohere`, `google`, `mistral`, `ollama`, `openai`, `openrouter`, `xai`. |
 | `model_id` | Provider-specific model identifier (e.g. `claude-3-5-sonnet-latest`, `gpt-4o`). |
 | `config` | Per-provider config JSON (sensitive). **Secret keys (`api_key` and any key named `secret`/`secret_key`/`token`/`password`/`access_key`) are masked as `***`** in this read — they cannot be recovered from the data source. |
+| `supports_temperature`, `supports_top_p` | Whether the model accepts each agent sampling override. Null on older Core versions without these flags. |
 | `is_default` | Whether this is the default model for agents. At most one model is default. |
 | `created_at` | Creation timestamp. |
 | `updated_at` | Last update timestamp. |

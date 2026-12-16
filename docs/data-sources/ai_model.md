@@ -2,12 +2,12 @@
 page_title: "mistershell_ai_model Data Source - MisterShell"
 subcategory: ""
 description: |-
-  Reads a MisterShell AI model. Look up by id for a direct fetch, or by name (exact match). Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.
+  Reads a MisterShell AI model. Look up by exact id or name. Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.
 ---
 
 # mistershell_ai_model (Data Source)
 
-Reads a MisterShell AI model. Look up by id for a direct fetch, or by name (exact match). Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.
+Reads a MisterShell AI model. Look up by exact id or name. Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.
 
 ## Example Usage
 
@@ -40,7 +40,7 @@ output "model_is_default" {
 
 ### Optional
 
-- `id` (Number) AI model ID. Use for direct lookup.
+- `id` (Number) AI model ID. Use for exact lookup.
 - `name` (String) AI model name. Used as an exact-match search filter when id is not specified.
 
 ### Read-Only
@@ -50,6 +50,8 @@ output "model_is_default" {
 - `is_default` (Boolean) Whether this is the default AI model.
 - `model_id` (String) Provider-specific model identifier.
 - `model_provider` (String) AI provider backing this model (anthropic, azure_openai, bedrock, cohere, google, mistral, ollama, openai, openrouter, xai).
+- `supports_temperature` (Boolean) Whether agents can set temperature. Null when Core does not report support.
+- `supports_top_p` (Boolean) Whether agents can set top-p. Null when Core does not report support.
 - `updated_at` (String) Last update timestamp.
 
 ## Lookup arguments
@@ -58,7 +60,7 @@ Specify exactly one of:
 
 | argument | behavior |
 |---|---|
-| `id` | Direct lookup by integer ID. |
+| `id` | Exact lookup by integer ID. |
 | `name` | Exact-match lookup by name (fuzzy server search, then exact `name ==` filter). Errors if zero or more than one model matches. |
 
 ## Returned values
@@ -70,6 +72,7 @@ Specify exactly one of:
 | `model_provider` | Provider: one of `anthropic`, `azure_openai`, `bedrock`, `cohere`, `google`, `mistral`, `ollama`, `openai`, `openrouter`, `xai`. |
 | `model_id` | Provider-specific model identifier (e.g. `claude-3-5-sonnet-latest`, `gpt-4o`). |
 | `config` | Per-provider config JSON (sensitive). **Secret keys (`api_key` and any key named `secret`/`secret_key`/`token`/`password`/`access_key`) are masked as `***`** in this read — they cannot be recovered from the data source. |
+| `supports_temperature`, `supports_top_p` | Whether the model accepts each agent sampling override. Null on older Core versions without these flags. |
 | `is_default` | Whether this is the default model for agents. At most one model is default. |
 | `created_at` | Creation timestamp. |
 | `updated_at` | Last update timestamp. |

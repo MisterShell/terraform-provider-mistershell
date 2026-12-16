@@ -19,8 +19,7 @@ data "mistershell_ai_agent" "builtin" {
 resource "mistershell_ai_agent_override" "builtin" {
   agent_id = data.mistershell_ai_agent.builtin.id
   config = {
-    temperature = 0.2
-    max_steps   = 12
+    max_steps = 12
   }
 }
 ```
@@ -45,6 +44,11 @@ resource "mistershell_ai_agent_override" "builtin" {
 - `name` (String)
 - `original_settings` (String) JSON snapshot captured on adoption/import, used only to restore owned settings.
 - `type` (String)
+
+On MisterShell 2.2.0 and later, check the selected model's
+`supports_temperature` and `supports_top_p` flags using the
+[`mistershell_ai_model` data source](../data-sources/ai_model.md).
+Omit the corresponding sampling override when the flag is false.
 
 ## Ownership and restoration
 

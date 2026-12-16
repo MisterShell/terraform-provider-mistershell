@@ -27,4 +27,4 @@ data "mistershell_fact_collection_config" "existing" {
 
 ### Read-Only
 
-- `configuration` (Dynamic, Sensitive) configuration fields: is_enabled, display_order. ID is the catalog key. Masked secrets are returned as null.
+- `configuration` (Dynamic, Sensitive) Configuration fields are is_enabled and display_order. ID is the catalog key. On MisterShell 2.2.0 and later, changes and restoration on destroy require Enterprise (facts.collect). Masked secrets are returned as null.

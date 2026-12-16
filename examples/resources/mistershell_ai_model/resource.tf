@@ -11,36 +11,25 @@ resource "mistershell_ai_model" "claude" {
   }
 }
 
-# Ollama model running locally — OpenAI-compatible API, no API key required.
-# Only a base_url is needed (defaults to http://localhost:11434/v1 server-side).
+# Use an Ollama endpoint reachable from the Core container.
 resource "mistershell_ai_model" "ollama_llama" {
   name           = "local-llama"
   model_provider = "ollama"
   model_id       = "llama3.1"
 
   config = {
-    base_url = "http://localhost:11434/v1"
+    base_url = "http://ollama.example.com:11434/v1"
   }
 }
 
-# OpenAI model pointed at a custom gateway via base_url.
+# Choose an effort supported by this model on the configured endpoint.
 resource "mistershell_ai_model" "gpt" {
-  name           = "gpt-4o"
+  name           = "operations-chat"
   model_provider = "openai"
-  model_id       = "gpt-4o"
+  model_id       = "gpt-6.3-astra"
 
   config = {
-    api_key  = var.openai_api_key # secret
-    base_url = "https://gateway.example.com/v1"
+    api_key          = var.openai_api_key
+    reasoning_effort = "low"
   }
-}
-
-variable "anthropic_api_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "openai_api_key" {
-  type      = string
-  sensitive = true
 }

@@ -2,12 +2,12 @@
 page_title: "mistershell_recording_store Resource - MisterShell"
 subcategory: ""
 description: |-
-  Manages a MisterShell recording store.
+  Manages a MisterShell recording store. Managing recording policy and storage on MisterShell 2.2.0 or later requires Pro or Enterprise.
 ---
 
 # mistershell_recording_store (Resource)
 
-Manages a MisterShell recording store.
+Manages a MisterShell recording store. Managing recording policy and storage on MisterShell 2.2.0 or later requires Pro or Enterprise.
 
 ## Example Usage
 

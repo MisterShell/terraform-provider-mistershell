@@ -2,7 +2,6 @@ package datasources
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -18,14 +17,16 @@ type AIModelDataSource struct {
 }
 
 type AIModelDataSourceModel struct {
-	ID        types.Int64   `tfsdk:"id"`
-	Name      types.String  `tfsdk:"name"`
-	Provider  types.String  `tfsdk:"model_provider"`
-	ModelID   types.String  `tfsdk:"model_id"`
-	Config    types.Dynamic `tfsdk:"config"`
-	IsDefault types.Bool    `tfsdk:"is_default"`
-	CreatedAt types.String  `tfsdk:"created_at"`
-	UpdatedAt types.String  `tfsdk:"updated_at"`
+	SupportsTemperature types.Bool    `tfsdk:"supports_temperature"`
+	SupportsTopP        types.Bool    `tfsdk:"supports_top_p"`
+	ID                  types.Int64   `tfsdk:"id"`
+	Name                types.String  `tfsdk:"name"`
+	Provider            types.String  `tfsdk:"model_provider"`
+	ModelID             types.String  `tfsdk:"model_id"`
+	Config              types.Dynamic `tfsdk:"config"`
+	IsDefault           types.Bool    `tfsdk:"is_default"`
+	CreatedAt           types.String  `tfsdk:"created_at"`
+	UpdatedAt           types.String  `tfsdk:"updated_at"`
 }
 
 func NewAIModelDataSource() datasource.DataSource {
@@ -38,10 +39,10 @@ func (d *AIModelDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *AIModelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads a MisterShell AI model. Look up by id for a direct fetch, or by name (exact match). Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.",
+		Description: "Reads a MisterShell AI model. Look up by exact id or name. Note: provider secrets in config (e.g. api_key) are masked as '***' by the API.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.Int64Attribute{
-				Description: "AI model ID. Use for direct lookup.",
+				Description: "AI model ID. Use for exact lookup.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -63,6 +64,8 @@ func (d *AIModelDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Computed:    true,
 				Sensitive:   true,
 			},
+			"supports_temperature": schema.BoolAttribute{Computed: true, Description: "Whether agents can set temperature. Null when Core does not report support."},
+			"supports_top_p":       schema.BoolAttribute{Computed: true, Description: "Whether agents can set top-p. Null when Core does not report support."},
 			"is_default": schema.BoolAttribute{
 				Description: "Whether this is the default AI model.",
 				Computed:    true,
@@ -100,55 +103,43 @@ func (d *AIModelDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 	hasID := !config.ID.IsNull() && !config.ID.IsUnknown()
 
-	var model *client.AIModelResponse
-
-	if hasID {
-		var err error
-		model, err = d.client.GetAIModel(ctx, config.ID.ValueInt64())
-		if err != nil {
-			resp.Diagnostics.AddError("Error reading AI model", err.Error())
-			return
-		}
-	} else {
-		hasName := !config.Name.IsNull() && !config.Name.IsUnknown()
-		if !hasName {
-			resp.Diagnostics.AddError("Missing lookup criteria", "Specify 'id' for direct lookup, or 'name' to search.")
-			return
-		}
-
-		models, err := d.client.ListAIModels(ctx, client.AIModelListFilter{Search: client.SearchPrefix(config.Name.ValueString())})
-		if err != nil {
-			resp.Diagnostics.AddError("Error searching AI models", err.Error())
-			return
-		}
-
-		name := config.Name.ValueString()
-		var filtered []client.AIModelResponse
-		for _, m := range models {
-			if m.Name == name {
-				filtered = append(filtered, m)
-			}
-		}
-
-		if len(filtered) == 0 {
-			resp.Diagnostics.AddError("No matching AI model found", "No AI model matches the specified name.")
-			return
-		}
-		if len(filtered) > 1 {
-			resp.Diagnostics.AddError("Multiple AI models found",
-				fmt.Sprintf("Found %d AI models matching name %q.", len(filtered), name))
-			return
-		}
-		// List returns the slim list shape; re-fetch the full object by id so
-		// name lookups match id lookups (see auth_provider for the reference pattern).
-		full, err := d.client.GetAIModel(ctx, filtered[0].ID)
-		if err != nil {
-			resp.Diagnostics.AddError("Error reading AI model", err.Error())
-			return
-		}
-		model = full
+	if !hasID && (config.Name.IsNull() || config.Name.IsUnknown()) {
+		resp.Diagnostics.AddError("Missing lookup criteria", "Specify 'id' for direct lookup, or 'name' to search.")
+		return
 	}
-
+	// Only list responses expose sampling capabilities. Match the registration
+	// by ID even when two models share the same name.
+	filter := client.AIModelListFilter{}
+	if !hasID {
+		filter.Search = client.SearchPrefix(config.Name.ValueString())
+	}
+	models, err := d.client.ListAIModels(ctx, filter)
+	if err != nil {
+		resp.Diagnostics.AddError("Error searching AI models", err.Error())
+		return
+	}
+	var selected *client.AIModelResponse
+	for i, m := range models {
+		if (hasID && m.ID != config.ID.ValueInt64()) || (!hasID && m.Name != config.Name.ValueString()) {
+			continue
+		}
+		if selected != nil {
+			resp.Diagnostics.AddError("Multiple AI models found", "Specify a unique AI model ID.")
+			return
+		}
+		selected = &models[i]
+	}
+	if selected == nil {
+		resp.Diagnostics.AddError("No matching AI model found", "No AI model matches the specified criteria.")
+		return
+	}
+	model, err := d.client.GetAIModel(ctx, selected.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading AI model", err.Error())
+		return
+	}
+	config.SupportsTemperature = types.BoolPointerValue(selected.SupportsTemperature)
+	config.SupportsTopP = types.BoolPointerValue(selected.SupportsTopP)
 	config.ID = types.Int64Value(model.ID)
 	config.Name = types.StringValue(model.Name)
 	config.Provider = types.StringValue(model.Provider)

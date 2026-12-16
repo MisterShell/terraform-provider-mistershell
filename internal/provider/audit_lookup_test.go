@@ -48,7 +48,7 @@ resource "mistershell_ai_model" "audit" {
  name=%q
  model_provider="ollama"
  model_id="llama3"
- config={base_url="http://localhost:11434"}
+ config={base_url="http://localhost:11434/v1"}
 }
 resource "mistershell_ai_prompt" "audit" {
  name=%q

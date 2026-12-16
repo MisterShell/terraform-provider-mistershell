@@ -31,14 +31,16 @@ type AIModelUpdateInput struct {
 // AIModelResponse: config carries provider secrets (e.g. api_key) masked as
 // "***" in reads.
 type AIModelResponse struct {
-	ID        int64           `json:"id"`
-	Name      string          `json:"name"`
-	Provider  string          `json:"provider"`
-	ModelID   string          `json:"model_id"`
-	Config    json.RawMessage `json:"config"`
-	IsDefault bool            `json:"is_default"`
-	CreatedAt string          `json:"created_at"`
-	UpdatedAt string          `json:"updated_at"`
+	SupportsTemperature *bool           `json:"supports_temperature"`
+	SupportsTopP        *bool           `json:"supports_top_p"`
+	ID                  int64           `json:"id"`
+	Name                string          `json:"name"`
+	Provider            string          `json:"provider"`
+	ModelID             string          `json:"model_id"`
+	Config              json.RawMessage `json:"config"`
+	IsDefault           bool            `json:"is_default"`
+	CreatedAt           string          `json:"created_at"`
+	UpdatedAt           string          `json:"updated_at"`
 }
 
 type AIModelListFilter struct {
@@ -516,4 +518,31 @@ func (c *Client) ResetAIGuardrail(ctx context.Context, resourceType string) erro
 }
 func (c *Client) GetAIPromptVariables(ctx context.Context) (json.RawMessage, error) {
 	return c.doRequest(ctx, http.MethodGet, "/api/v1/ai/prompt-variables", nil)
+}
+
+// AIModelSelection deliberately excludes credentials. Options are resolved locally by Core.
+type AIModelSelection struct {
+	Provider        string `json:"provider"`
+	ModelID         string `json:"model_id,omitempty"`
+	UnderlyingModel string `json:"underlying_model,omitempty"`
+	BaseURL         string `json:"base_url,omitempty"`
+}
+type AIModelOptions struct {
+	IDs                []string `json:"ids"`
+	ModelIDLabel       string   `json:"model_id_label"`
+	DiscoverySupported bool     `json:"discovery_supported"`
+	ReasoningEfforts   []string `json:"reasoning_efforts"`
+	ContextWindow      *int64   `json:"context_window"`
+}
+
+func (c *Client) ModelOptions(ctx context.Context, selection AIModelSelection) (AIModelOptions, error) {
+	var options AIModelOptions
+	data, err := c.doRequest(ctx, http.MethodPost, "/api/v1/ai/models/options", selection)
+	if err != nil {
+		return options, err
+	}
+	if err = json.Unmarshal(data, &options); err != nil || options.ModelIDLabel == "" || options.IDs == nil || options.ReasoningEfforts == nil {
+		return options, fmt.Errorf("invalid model options response")
+	}
+	return options, nil
 }

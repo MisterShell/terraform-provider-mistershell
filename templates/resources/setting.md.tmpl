@@ -176,7 +176,7 @@ whether it is `secret` (masked `****`), and its meaning:
 | `collector_bucket_interval` | integer; >= 5; <= 300 | `30` | no | Collector shipping interval in seconds |
 | `licensing_email` | string; max length 320 | `""` | no | Licensing email for this installation. It must match the email on every purchased license: a license whose email differs is stored but resolves as a mismatch and grants nothing. Empty means no paid license can activate and the installation runs as Free. |
 | `enable_external_session_participants` | boolean | `false` | no | Allow external (non-account) participants to join shared sessions via one-time invitation links. |
-| `facts_enabled` | boolean | `false` | no | Global toggle for the facts feature |
+| `facts_enabled` | boolean | `false` | no | Enabling Facts collection requires Enterprise on MisterShell 2.2.0 and later. |
 | `proxy_base_url` | string; max length 500 | `""` | no | Public base URL of the external-participant proxy, used to build invitation links ({proxy_base_url}/join/{token}). |
 | `session_invite_ttl_hours` | integer; >= 1; <= 720 | `24` | no | Session invite link expiry (hours) |
 | `fabric_sample_interval_seconds` | integer; >= 2; <= 60 | `5` | no | Interval at which each Core samples its local NATS monitor for fabric statistics |

@@ -47,7 +47,6 @@ resource "mistershell_ai_agent" "ops_assistant" {
   # enrich/reorder this blob) and excluded from import — re-supply after import.
   config = {
     token_budget = 120000 # max total tokens of context the run may consume
-    temperature  = 0.2    # sampling temperature override (agent-side, not model-side)
   }
 
   # Restrict the agent to these tool IDs. Omit tool_ids entirely (or set it to

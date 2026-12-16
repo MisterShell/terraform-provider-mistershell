@@ -45,6 +45,16 @@ func stateFor(t *testing.T, r *Resource, values map[string]attr.Value) tfsdk.Sta
 func planFor(s tfsdk.State) tfsdk.Plan { return tfsdk.Plan{Schema: s.Schema, Raw: s.Raw} }
 func api(t *testing.T, handler http.HandlerFunc) *client.Client {
 	t.Helper()
+	return apiWithManagement(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/license-subscriptions/management" {
+			fail(w, 404, "older Core")
+			return
+		}
+		handler(w, r)
+	})
+}
+func apiWithManagement(t *testing.T, handler http.HandlerFunc) *client.Client {
+	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("missing shared authentication")
@@ -791,5 +801,71 @@ func TestLicenseReplacementChecksCapacityAfterRemoval(t *testing.T) {
 	r.ModifyPlan(ctx, resource.ModifyPlanRequest{State: before, Plan: planFor(after)}, &response)
 	if !response.Diagnostics.HasError() {
 		t.Fatal("replacement can delete old entitlement then fail installation capacity check")
+	}
+}
+
+func TestSubscriptionLicensesRemainReadOnly(t *testing.T) {
+	r := &Resource{kind: "license", client: apiWithManagement(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != "GET" {
+			t.Error("unexpected mutation")
+		}
+		if q.URL.Path == "/api/v1/license-subscriptions/management" {
+			respond(w, map[string]any{"subscription_count": 1, "installed_count": 1, "manual_count": 0, "updater_enabled": true, "fingerprint": strings.Repeat("a", 64)})
+			return
+		}
+		respond(w, []any{map[string]any{"license_id": "lic-1", "install_channel": "subscription"}})
+	})}
+	state := licenseState(t, r)
+	var read resource.ReadResponse
+	r.Read(ctx, resource.ReadRequest{State: state}, &read)
+	if !read.Diagnostics.HasError() || read.State.Raw.IsNull() {
+		t.Fatal("resource claimed a subscription-managed license")
+	}
+	var plan resource.ModifyPlanResponse
+	r.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: planFor(state), State: tfsdk.State{Schema: state.Schema}}, &plan)
+	if !plan.Diagnostics.HasError() || !strings.Contains(fmt.Sprint(plan.Diagnostics), "subscription") {
+		t.Fatal("manual installation not blocked at plan")
+	}
+}
+
+func TestLicenseOwnershipCheckFailsClosed(t *testing.T) {
+	for _, status := range []int{403, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			r := &Resource{kind: "license", client: apiWithManagement(t, func(w http.ResponseWriter, q *http.Request) {
+				if q.Method != "GET" || q.URL.Path != "/api/v1/license-subscriptions/management" {
+					t.Error("unexpected request")
+				}
+				fail(w, status, "temporarily unavailable")
+			})}
+			state := licenseState(t, r)
+			var destroy resource.ModifyPlanResponse
+			r.ModifyPlan(ctx, resource.ModifyPlanRequest{State: state, Plan: tfsdk.Plan{Schema: state.Schema}}, &destroy)
+			if !destroy.Diagnostics.HasError() {
+				t.Error("permitted removal without confirming ownership")
+			}
+		})
+	}
+}
+
+func TestManualLicenseConflictDuringApply(t *testing.T) {
+	r := &Resource{kind: "license", client: api(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.Method == "POST" && strings.HasSuffix(q.URL.Path, "preview") {
+			respond(w, map[string]any{"already_installed": false, "requires_confirmation": false})
+			return
+		}
+		fail(w, 409, "sensitive-license-key")
+	})}
+	state := licenseState(t, r)
+	var create resource.CreateResponse
+	r.Create(ctx, resource.CreateRequest{Plan: planFor(state)}, &create)
+	remove := resource.DeleteResponse{State: state}
+	r.Delete(ctx, resource.DeleteRequest{State: state}, &remove)
+	if !create.Diagnostics.HasError() || !remove.Diagnostics.HasError() || !remove.State.Raw.Equal(state.Raw) {
+		t.Error("conflict lost state or did not signal failure")
+	}
+	for _, msg := range []string{fmt.Sprint(create.Diagnostics), fmt.Sprint(remove.Diagnostics)} {
+		if strings.Contains(msg, "sensitive-license-key") || !strings.Contains(msg, "mistershell_license_management") {
+			t.Error("unsafe or unclear license conflict")
+		}
 	}
 }

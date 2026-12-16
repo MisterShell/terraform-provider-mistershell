@@ -25,38 +25,27 @@ resource "mistershell_ai_model" "claude" {
   }
 }
 
-# Ollama model running locally — OpenAI-compatible API, no API key required.
-# Only a base_url is needed (defaults to http://localhost:11434/v1 server-side).
+# Use an Ollama endpoint reachable from the Core container.
 resource "mistershell_ai_model" "ollama_llama" {
   name           = "local-llama"
   model_provider = "ollama"
   model_id       = "llama3.1"
 
   config = {
-    base_url = "http://localhost:11434/v1"
+    base_url = "http://ollama.example.com:11434/v1"
   }
 }
 
-# OpenAI model pointed at a custom gateway via base_url.
+# Choose an effort supported by this model on the configured endpoint.
 resource "mistershell_ai_model" "gpt" {
-  name           = "gpt-4o"
+  name           = "operations-chat"
   model_provider = "openai"
-  model_id       = "gpt-4o"
+  model_id       = "gpt-6.3-astra"
 
   config = {
-    api_key  = var.openai_api_key # secret
-    base_url = "https://gateway.example.com/v1"
+    api_key          = var.openai_api_key
+    reasoning_effort = "low"
   }
-}
-
-variable "anthropic_api_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "openai_api_key" {
-  type      = string
-  sensitive = true
 }
 ```
 
@@ -71,7 +60,7 @@ variable "openai_api_key" {
 
 ### Optional
 
-- `config` (Dynamic, Sensitive) Per-provider config as a native Terraform object. Common keys: api_key, base_url, context_window, api_version, region, deployment. Secrets such as api_key are write-only: they are masked as '***' by the API on read and stored from config, not read back. See the config field tables on this page.
+- `config` (Dynamic, Sensitive) Provider settings including api_key, base_url, tls_verify, context_window, reasoning_effort, underlying_model, api_version and region. Use the top-level model_id for the model or deployment. Terraform stores configured secrets in sensitive state. Protect your state backend.
 - `is_default` (Boolean) Whether this is the default AI model. Defaults to false. Only one model may be the default: setting this to true clears the default flag on all other models. Manage is_default from a single resource to avoid drift.
 
 ### Read-Only
@@ -125,73 +114,42 @@ applied last wins and the other will show drift on the next plan.
 
 ## The `config` object
 
-`config` is a native Terraform object. The backend
-stores it as free-form JSON and **passes it through to the provider SDK** — it
-does not validate the key set, so any key the underlying provider accepts can be
-supplied. In practice only a small, well-known set of keys is consumed by
-MisterShell when it builds the model client.
+On MisterShell 2.2.0 and later, use the
+[`mistershell_ai_model_options` data source](../data-sources/ai_model_options.md)
+to check suggested IDs and supported reasoning efforts offline. Custom model IDs
+are allowed. Put the effective identifier in the top-level `model_id` argument.
+Move any old `config.model_id` override there before applying.
 
-**Keys consumed by MisterShell** (everything else is stored but ignored by the
-model-construction path; per-request generation settings such as `max_tokens`,
-`temperature`, and `top_p` come from the **agent** config, not the model config):
+| Key | Type | Usage |
+|---|---|---|
+| `api_key` | string | Provider credential. Use a sensitive variable. |
+| `base_url` | string | HTTP or HTTPS endpoint reachable from Core, without user information, query or fragment. Required for Ollama and Azure. |
+| `tls_verify` | boolean | Verify the endpoint certificate. Defaults to `true`. |
+| `context_window` | integer | Override the context size in tokens, from 1,024 to 10,000,000. |
+| `reasoning_effort` | string | Use a supported value from `reasoning_efforts`. Possible values are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Omit for the provider default. |
+| `underlying_model` | string | Model behind an Azure deployment or Bedrock inference profile. Used to resolve capabilities. |
+| `api_version` | string | Optional Azure API version for supported legacy endpoints. Omit for Azure v1. |
+| `region` | string | AWS region such as `us-east-1`. Required for Bedrock. |
 
-| key | type | applies to | secret | notes |
-|---|---|---|---|---|
-| `api_key` | string | all except `ollama` | **yes** | Provider API key. Required for all providers except `ollama` (which accepts none and defaults to the literal `ollama`). Masked `***` in reads; stored from config. |
-| `base_url` | string | `anthropic`, `openai`, `ollama`, `bedrock` (custom endpoints) | no | Custom endpoint. For `ollama` defaults server-side to `http://localhost:11434/v1`. Used for OpenAI/Anthropic-compatible gateways and Bedrock custom endpoints. |
-| `model_id` | string | all | no | Optional override of the top-level `model_id` when building the client. Normally leave unset and use the top-level `model_id` attribute. |
+### Provider-specific settings
 
-**Refresh, import and secrets**
+- **Ollama** requires a URL ending in `/v1`. Use a hostname reachable from the
+  Core container. Set `model_id` to the installed model name on that server.
+- **Azure OpenAI** uses the deployment name as `model_id`. For v1, use a URL
+  such as `https://example.openai.azure.com/openai/v1`.
+- **Bedrock** accepts a model ID or inference profile ID as `model_id`.
+- **OpenAI, Anthropic, Cohere, Google, Mistral, OpenRouter and xAI** use the
+  provider's model ID. Check available settings for your endpoint before
+  supplying overrides.
 
-The provider refreshes managed non-secret config keys and detects remote changes.
-Import hydrates readable config; masked secrets remain unknown until supplied in
-HCL. For an existing managed model, masked API secrets preserve their prior
-Terraform values. Equivalent values retain their Terraform collection types.
+### Credentials and refresh
 
-Removing `config` sends an empty object and clears non-secret settings. The backend
-preserves omitted secrets. To remove a secret explicitly, set its key to `null`
-or an empty string. To rotate it, supply the new value. Secret changes made
-outside Terraform cannot be detected from the masked API response.
-
-### Per-provider config
-
-The provider passes `config` through to the Pydantic AI provider SDK, so the
-authoritative key set is the SDK's. The keys MisterShell itself reads when
-constructing the client are `api_key`, `base_url`, and the optional `model_id`
-override (see table above). The minimal/typical config per provider:
-
-| model_provider | typical config |
-|---|---|
-| `anthropic` | `{ api_key = "..." }` (+ optional `base_url`) |
-| `openai` | `{ api_key = "..." }` (+ optional `base_url` for a compatible gateway) |
-| `azure_openai` | `{ api_key = "..." }` (+ provider-SDK keys such as `base_url`/endpoint, `api_version`, `deployment` as required by your Azure resource) |
-| `bedrock` | `{ api_key = "..." }` (+ optional `base_url`; AWS credential/region settings as required by your environment) |
-| `google` | `{ api_key = "..." }` |
-| `mistral` | `{ api_key = "..." }` |
-| `cohere` | `{ api_key = "..." }` |
-| `xai` | `{ api_key = "..." }` |
-| `openrouter` | `{ api_key = "..." }` |
-| `ollama` | `{ base_url = "http://localhost:11434/v1" }` — no `api_key` (OpenAI-compatible; key defaults to `ollama`) |
-
-Examples:
-
-```hcl
-# Anthropic — api_key only
-config = {
-  api_key = var.anthropic_api_key # secret; masked "***", stored from config
-}
-
-# Ollama — base_url only, no key
-config = {
-  base_url = "http://localhost:11434/v1"
-}
-
-# OpenAI behind a custom gateway
-config = {
-  api_key  = var.openai_api_key # secret
-  base_url = "https://gateway.example.com/v1"
-}
-```
+Terraform stores configured secrets in sensitive state. Protect the state
+backend and saved plans. Core masks credentials on read. Refresh retains the
+configured secret and detects changes to readable fields. After import, supply
+the full configuration, including credentials. When changing the endpoint,
+region, API version or TLS verification, explicitly supply the credential for
+the new connection or remove it.
 
 ## Deletion
 

@@ -17,6 +17,11 @@ description: |-
 
 {{ .SchemaMarkdown | trimspace }}
 
+On MisterShell 2.2.0 and later, check the selected model's
+`supports_temperature` and `supports_top_p` flags using the
+[`mistershell_ai_model` data source](../data-sources/ai_model.md).
+Omit the corresponding sampling override when the flag is false.
+
 ## Top-level field values
 
 | attribute | constraints |

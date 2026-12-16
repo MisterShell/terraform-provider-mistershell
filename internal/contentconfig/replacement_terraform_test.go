@@ -143,6 +143,8 @@ func TestTerraformLicensePayloadRemovalPreservesInstallation(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch {
+		case q.URL.Path == "/api/v1/license-subscriptions/management":
+			contentResponse(w, map[string]any{"subscription_count": 0, "installed_count": 0, "manual_count": 0, "updater_enabled": true, "fingerprint": strings.Repeat("a", 64)})
 		case q.URL.Path == "/api/v1/licenses/preview":
 			var body map[string]string
 			json.NewDecoder(q.Body).Decode(&body)
@@ -219,6 +221,8 @@ func TestTerraformImportedLicenseFlagsDoNotRequireKey(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch {
+		case q.URL.Path == "/api/v1/license-subscriptions/management":
+			contentResponse(w, map[string]any{"subscription_count": 0, "installed_count": 0, "manual_count": 0, "updater_enabled": true, "fingerprint": strings.Repeat("a", 64)})
 		case q.URL.Path == "/api/v1/licenses/preview":
 			contentResponse(w, map[string]any{"already_installed": true, "requires_confirmation": false})
 		case q.Method == "GET":

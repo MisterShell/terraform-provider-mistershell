@@ -7,6 +7,33 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-17
+
+### Added
+
+- Register, import, rotate and remove license subscriptions with
+  `mistershell_license_subscription`. The write-only token requires Terraform
+  1.11 or later. Review installed licenses and supply a fixed fingerprint before
+  approving their replacement.
+- Read subscription verification and sync status, license management counts
+  and updater status using `mistershell_license_subscription` and
+  `mistershell_license_management` data sources.
+- Look up model suggestions and reasoning efforts offline with
+  `mistershell_ai_model_options`. The AI model data source reports support for
+  temperature and top-p when available.
+
+### Upgrade notes for MisterShell 2.2.0
+
+- Move any `config.model_id` override to the top-level `model_id` before applying.
+  Set an Ollama endpoint reachable from Core ending in `/v1`. For Azure, use the
+  deployment name and endpoint. For Bedrock, supply the AWS region.
+- Subscription-managed keys are read-only through `mistershell_license` data
+  sources. Remove obsolete manual bindings from state without destroying the
+  keys before transferring ownership.
+- Recording and recording policies require Pro or Enterprise. Changing Facts
+  collection and enabling `facts_enabled` require Enterprise. A denied Facts
+  configuration write preserves the previous Terraform state.
+
 ## [2.1.0] - 2026-11-09
 
 New coverage targets **MisterShell 2.1.0**; existing

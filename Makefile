@@ -1,6 +1,6 @@
 default: build
 
-PROVIDER_VERSION ?= 2.1.0
+PROVIDER_VERSION ?= 2.2.0
 MISTERSHELL_ENV_FILE ?= ./.env
 ACC_TEST_FLAGS = -count=1 -parallel=1 -v -timeout=30m
 ACC_SHELL_ENV = export TF_ACC=1; : "$${MISTERSHELL_ACC_SSH_HOST:=127.0.0.1}"; : "$${MISTERSHELL_ACC_SSH_PORT:=12223}"; : "$${MISTERSHELL_ACC_SSH_USERNAME:=tfacc}"; : "$${MISTERSHELL_ACC_SSH_PASSWORD:=tfacc-password}"; : "$${MISTERSHELL_ACC_SSH_UPDATE_HOST:=localhost}"; export MISTERSHELL_ACC_SSH_HOST MISTERSHELL_ACC_SSH_PORT MISTERSHELL_ACC_SSH_USERNAME MISTERSHELL_ACC_SSH_PASSWORD MISTERSHELL_ACC_SSH_UPDATE_HOST
@@ -108,12 +108,19 @@ clean:
 .PHONY: default build install test test-live test-live-onboarding test-live-core test-live-policy-auth test-live-vaults test-live-ai test-live-edge test-live-staged test-e2e acceptance-fixture-up acceptance-fixture-wait acceptance-fixture-down acceptance-preflight sweep fmt generate docs clean
 
 # Run against a uniquely owned disposable Core and real SSH/vault fixtures.
-# The image must be built from MISTERSHELL_SOURCE with its test licensing key.
+# Test trust is mounted at runtime from the matching Core checkout.
 MISTERSHELL_SOURCE ?= ../mistershell
-MISTERSHELL_TEST_IMAGE ?= mistershell-core:tf-provider-compat
+MISTERSHELL_TEST_IMAGE ?= mistershell-core:test
 MISTERSHELL_TEST_PYTHON ?= $(MISTERSHELL_SOURCE)/.venv/bin/python
 
+.PHONY: test-disposable test-disposable-subscriptions
 test-disposable:
 	"$(MISTERSHELL_TEST_PYTHON)" testdata/disposable/run.py \
 		--source "$(MISTERSHELL_SOURCE)" --image "$(MISTERSHELL_TEST_IMAGE)" \
-		-- go test ./internal/provider/ $(ACC_TEST_FLAGS)
+		-- go test ./internal/provider/ $(ACC_TEST_FLAGS) -skip '^TestAccLicenseSubscription$$'
+	$(MAKE) test-disposable-subscriptions
+
+test-disposable-subscriptions:
+	"$(MISTERSHELL_TEST_PYTHON)" testdata/disposable/run.py \
+		--source "$(MISTERSHELL_SOURCE)" --image "$(MISTERSHELL_TEST_IMAGE)" --subscriptions \
+		-- go test ./internal/provider/ $(ACC_TEST_FLAGS) -run '^TestAccLicenseSubscription$$'

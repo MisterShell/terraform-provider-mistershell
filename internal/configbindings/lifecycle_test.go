@@ -338,3 +338,58 @@ func TestSnapshotMustBeAvailableBeforeAnyWrite(t *testing.T) {
 		t.Fatal("unrestorable create wrote or retained invalid ownership")
 	}
 }
+
+func TestFactsDeniedWritesPreserveOwnership(t *testing.T) {
+	for _, status := range []int{403, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			ctx := context.Background()
+			enabled, deny := true, false
+			writes := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+				if q.Method == "GET" {
+					fmt.Fprintf(w, `{"success":true,"data":[{"key":"linux.network_interface","is_enabled":%t,"display_order":1}]}`, enabled)
+					return
+				}
+				if q.Method != "PATCH" || q.URL.Path != "/api/v1/facts/configs/linux.network_interface" {
+					t.Errorf("unexpected request %s %s", q.Method, q.URL)
+				}
+				writes++
+				if deny {
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"success":false,"message":"Facts collection unavailable"}`)
+					return
+				}
+				enabled = false
+				fmt.Fprint(w, `{"success":true,"data":{}}`)
+			}))
+			defer server.Close()
+			r := &bindingResource{def: definitionByName("fact_collection_config"), client: client.NewClient(server.URL, "test", server.Client())}
+			plan := planFor(t, r, "linux.network_interface", `{"is_enabled":false}`)
+			var created resource.CreateResponse
+			r.Create(ctx, resource.CreateRequest{Plan: plan}, &created)
+			if created.Diagnostics.HasError() {
+				t.Fatal(created.Diagnostics)
+			}
+			deny = true
+			next := planFor(t, r, "linux.network_interface", `{"is_enabled":true}`)
+			var updated resource.UpdateResponse
+			r.Update(ctx, resource.UpdateRequest{Plan: next, State: created.State}, &updated)
+			if !updated.Diagnostics.HasError() || !updated.State.Raw.Equal(created.State.Raw) {
+				t.Error("failed update must retain the previous state and restore snapshot")
+			}
+			destroyed := resource.DeleteResponse{State: created.State}
+			r.Delete(ctx, resource.DeleteRequest{State: created.State}, &destroyed)
+			if !destroyed.Diagnostics.HasError() || !destroyed.State.Raw.Equal(created.State.Raw) {
+				t.Error("failed restore released ownership")
+			}
+			var denied resource.CreateResponse
+			r.Create(ctx, resource.CreateRequest{Plan: plan}, &denied)
+			if !denied.Diagnostics.HasError() || !denied.State.Raw.IsNull() {
+				t.Error("denied write claimed ownership")
+			}
+			if writes != 4 {
+				t.Fatalf("expected 4 writes, got %d", writes)
+			}
+		})
+	}
+}

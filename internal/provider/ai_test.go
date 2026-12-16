@@ -364,7 +364,7 @@ resource "mistershell_ai_model" "test" {
   model_id = %q
 
   config = {
-    base_url = "http://localhost:11434"
+    base_url = "http://localhost:11434/v1"
   }
 }
 `, name, modelID)
@@ -378,7 +378,7 @@ resource "mistershell_ai_model" "test" {
   model_id = "llama3"
 
   config = {
-    base_url = "http://localhost:11434"
+    base_url = "http://localhost:11434/v1"
   }
 }
 
@@ -427,7 +427,7 @@ resource "mistershell_ai_model" "test" {
   model_id = "llama3"
 
   config = {
-    base_url = "http://localhost:11434"
+    base_url = "http://localhost:11434/v1"
   }
 }
 
@@ -458,7 +458,7 @@ resource "mistershell_ai_model" "test" {
   model_id = "llama3"
 
   config = {
-    base_url = "http://localhost:11434"
+    base_url = "http://localhost:11434/v1"
   }
 }
 

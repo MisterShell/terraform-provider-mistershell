@@ -25,7 +25,11 @@ func (r *ManagedResource) Metadata(_ context.Context, req resource.MetadataReque
 	resp.TypeName = req.ProviderTypeName + "_" + r.definition.Name
 }
 func (r *ManagedResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{Description: r.definition.Description, Attributes: resourceFields(r.definition)}
+	description := r.definition.Description
+	if r.definition.Name == "recording_rule" || r.definition.Name == "recording_store" {
+		description += " Managing recording policy and storage on MisterShell 2.2.0 or later requires Pro or Enterprise."
+	}
+	resp.Schema = schema.Schema{Description: description, Attributes: resourceFields(r.definition)}
 }
 func (r *ManagedResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

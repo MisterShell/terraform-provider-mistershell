@@ -12,6 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"terraform-provider-mistershell/internal/client"
 )
 
 var _ resource.ResourceWithValidateConfig = (*Resource)(nil)
@@ -55,6 +57,9 @@ func (r *Resource) payloadAttribute() string {
 // compare the exact replacement fields owned by these two explicit resources.
 func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	key := r.payloadAttribute()
+	if r.kind == "license" && req.Plan.Raw.IsNull() {
+		r.checkManualLicensing(ctx, resp)
+	}
 	if key == "" || req.Plan.Raw.IsNull() {
 		return // Explicit destroy needs no replacement payload.
 	}
@@ -82,6 +87,12 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(key), &value)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if r.kind == "license" {
+		r.checkManualLicensing(ctx, resp)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	if value.IsUnknown() && req.State.Raw.IsNull() {
 		return // No existing object can be lost; Create validates resolved input.
@@ -177,5 +188,20 @@ func (r *Resource) validateReplacementRemoval(ctx context.Context, id string, re
 	}
 	if *preview.RequiresConfirmation {
 		resp.Diagnostics.AddAttributeError(path.Root("confirm_over_capacity"), "Replacement license requires confirmation", "Removing the existing license leaves a capacity deficit. Installation preview still includes that license, so replacement also requires confirm_over_capacity=true before deletion. Review and explicitly accept this conservative confirmation; the existing license is preserved.")
+	}
+}
+
+func (r *Resource) checkManualLicensing(ctx context.Context, resp *resource.ModifyPlanResponse) {
+	if r.client == nil {
+		return
+	}
+	m, err := r.client.LicenseManagement(ctx)
+	if client.IsNotFound(err) {
+		return
+	} // Core before 2.2 has manual licenses only.
+	if err != nil {
+		resp.Diagnostics.AddError("Cannot check license management", err.Error())
+	} else if m.SubscriptionCount > 0 {
+		resp.Diagnostics.AddError("Manual license changes blocked", "This installation uses license subscriptions. Review mistershell_license_management before changing license ownership.")
 	}
 }

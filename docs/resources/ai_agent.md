@@ -61,7 +61,6 @@ resource "mistershell_ai_agent" "ops_assistant" {
   # enrich/reorder this blob) and excluded from import — re-supply after import.
   config = {
     token_budget = 120000 # max total tokens of context the run may consume
-    temperature  = 0.2    # sampling temperature override (agent-side, not model-side)
   }
 
   # Restrict the agent to these tool IDs. Omit tool_ids entirely (or set it to
@@ -98,6 +97,11 @@ variable "anthropic_api_key" {
 - `is_builtin` (Boolean) Whether the agent is a builtin agent managed by MisterShell.
 - `is_functional` (Boolean) Whether the agent is currently functional (model and prompt resolve).
 - `updated_at` (String) Last update timestamp.
+
+On MisterShell 2.2.0 and later, check the selected model's
+`supports_temperature` and `supports_top_p` flags using the
+[`mistershell_ai_model` data source](../data-sources/ai_model.md).
+Omit the corresponding sampling override when the flag is false.
 
 ## Top-level field values
 

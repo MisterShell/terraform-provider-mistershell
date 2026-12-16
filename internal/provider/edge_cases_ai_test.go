@@ -182,12 +182,14 @@ func TestAccEdgeAI_BackendConstraints(t *testing.T) {
 resource "mistershell_ai_model" "a" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
 }
 
 resource "mistershell_ai_model" "b" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
 }
 `, name, name),
@@ -208,6 +210,7 @@ resource "mistershell_ai_model" "b" {
 resource "mistershell_ai_model" "test" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
 }
 
@@ -509,6 +512,7 @@ func TestAccEdgeAI_IsDefaultFlip(t *testing.T) {
 resource "mistershell_ai_model" "a" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
   is_default     = %s
 }
@@ -516,6 +520,7 @@ resource "mistershell_ai_model" "a" {
 resource "mistershell_ai_model" "b" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
   is_default     = %s
 }
@@ -570,12 +575,14 @@ func TestAccEdgeAI_AgentModelIDUpdate(t *testing.T) {
 resource "mistershell_ai_model" "a" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "llama3"
 }
 
 resource "mistershell_ai_model" "b" {
   name           = %q
   model_provider = "ollama"
+  config = {base_url = "http://localhost:11434/v1"}
   model_id       = "mistral"
 }
 

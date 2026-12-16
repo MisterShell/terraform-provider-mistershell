@@ -14,7 +14,7 @@ Reads existing backend-owned configuration without changing it.
 
 ```terraform
 data "mistershell_scheduled_task_config" "existing" {
-  task_type = "telemetry_data_cleanup"
+  task_type = "license_updater"
 }
 ```
 
@@ -28,4 +28,4 @@ data "mistershell_scheduled_task_config" "existing" {
 
 ### Read-Only
 
-- `configuration` (Dynamic, Sensitive) configuration fields: task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp. Masked secrets are returned as null.
+- `configuration` (Dynamic, Sensitive) For automatic license refresh, use the scheduled task data source with task_type = "license_updater" and bind its numeric ID. Configuration fields include task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp. Masked secrets are returned as null.

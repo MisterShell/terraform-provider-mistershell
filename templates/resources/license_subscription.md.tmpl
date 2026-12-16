@@ -1,0 +1,55 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{tffile .ExampleFile }}
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Registration and replacement
+
+The API user needs `app.licenses.read` and `app.licenses.write`. Replacement
+and removal also require `app.licenses.delete`.
+
+1. Read `mistershell_license_management` and review the installed licenses.
+   Remove any obsolete manual license bindings from Terraform state without
+   destroying the installed licenses.
+2. If the first registration will replace installed licenses, set
+   `confirm_replace_installed = true` and supply the reviewed 64-character
+   `fingerprint` as a fixed input. A live data source reference would
+   automatically approve later changes. Review again if the fingerprint changes.
+3. Apply and check the `mistershell_license_subscription` data source for
+   verification and synchronization results. Check effective entitlements with
+   `mistershell_license_status`. The `license_updater` scheduled task controls
+   automatic refresh.
+
+## Rotation and removal
+
+Supply the replacement token and increase `token_revision` together. Terraform
+cannot detect changes to a write-only value alone. Keep the revision unchanged
+between rotations. To change subscriptions, register the new one separately
+before removing the old one.
+
+Destroy unregisters the subscription locally and attempts to release the claim
+with the issuer. Removing the last registration clears its managed licenses.
+Billing continues until canceled with the issuer. Check any warning about
+pending activation or an unconfirmed release before registering elsewhere.
+
+## Import
+
+Use the local numeric registration ID. Configure only `subscription_id` to keep
+the existing token. Add `token_wo` and a positive `token_revision` together when
+ready to rotate.
+
+{{codefile "shell" .ImportFile }}

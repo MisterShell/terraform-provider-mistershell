@@ -46,6 +46,14 @@ resource "mistershell_license" "example" {
 - `id` (String) API identity. Catalog imports use location_id:entry_id; notes use scope_type:scope_id.
 - `metadata` (Dynamic) Sanitized stored-license summary; never contains the signed license.
 
+## License ownership
+
+On MisterShell 2.2.0 and later, manual installation and removal are blocked
+while subscriptions are registered. Import only manually installed licenses.
+Use the license data source to inspect a subscription-managed key. If a
+subscription takes over an existing license, remove its old resource binding
+from state without destroying the license.
+
 ## Installation and removal
 
 The API user needs `app.licenses.read`, `app.licenses.write`, and

@@ -115,6 +115,7 @@ func (p *MisterShellProvider) Configure(ctx context.Context, req provider.Config
 func (p *MisterShellProvider) Resources(_ context.Context) []func() resource.Resource {
 	constructors := []func() resource.Resource{
 		resources.NewLocationResource,
+		resources.NewLicenseSubscriptionResource,
 		resources.NewNetworkResourceResource,
 		resources.NewCredentialResource,
 		resources.NewExternalVaultResource,
@@ -154,6 +155,8 @@ func (p *MisterShellProvider) Resources(_ context.Context) []func() resource.Res
 func (p *MisterShellProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	constructors := []func() datasource.DataSource{
 		datasources.NewLocationDataSource,
+		datasources.NewLicenseSubscriptionDataSource,
+		datasources.NewLicenseManagementDataSource,
 		datasources.NewNetworkResourceDataSource,
 		datasources.NewCredentialDataSource,
 		datasources.NewCredentialTypesDataSource,
@@ -174,6 +177,7 @@ func (p *MisterShellProvider) DataSources(_ context.Context) []func() datasource
 		datasources.NewAuthProviderMappingDataSource,
 		datasources.NewWorkerDataSource,
 		datasources.NewAIModelDataSource,
+		datasources.NewAIModelOptionsDataSource,
 		datasources.NewAIPromptDataSource,
 		datasources.NewAIAgentDataSource,
 		datasources.NewAISkillDataSource,

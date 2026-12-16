@@ -3,6 +3,7 @@ package configbindings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -31,9 +32,9 @@ func description(d definition) string {
 func fieldDescription(d definition) string {
 	switch d.name {
 	case "scheduled_task_config":
-		return "configuration fields: task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp."
+		return "For automatic license refresh, use the scheduled task data source with task_type = \"license_updater\" and bind its numeric ID. Configuration fields include task_name, is_enabled, interval_minutes (>=1), timeout_seconds (60..86400), config (object or null), next_run (RFC3339 timestamp or null). next_run is a moving scheduler value; configuring it enforces that timestamp."
 	case "fact_collection_config":
-		return "configuration fields: is_enabled, display_order. ID is the catalog key."
+		return "Configuration fields are is_enabled and display_order. ID is the catalog key. On MisterShell 2.2.0 and later, changes and restoration on destroy require Enterprise (facts.collect)."
 	case "metric_config", "snap_config":
 		return "configuration fields: is_enabled, display_order, options (whole override object; {} clears overrides). ID is the catalog key."
 	case "metric_customizations":
@@ -167,6 +168,7 @@ func (r *bindingResource) apply(ctx context.Context, plan tfsdk.Plan, prior *tfs
 		diags.AddError("Cannot apply configuration binding", err.Error())
 		return
 	}
+	previous := *state
 	*state = tfsdk.State{Schema: plan.Schema, Raw: plan.Raw}
 	// Retain recovery information even if an endpoint fails after a partial write.
 	recovery := recoverySnapshot(original, snapshot)
@@ -175,6 +177,12 @@ func (r *bindingResource) apply(ctx context.Context, plan tfsdk.Plan, prior *tfs
 		return
 	}
 	if err = e.write(ctx, id.ValueString(), body); err != nil {
+		// Core checks Facts entitlement before writing. A rejected PATCH cannot
+		// change ownership. Keep recovery data for ambiguous transport failures.
+		var apiErr *client.APIError
+		if r.def.name == "fact_collection_config" && errors.As(err, &apiErr) && (apiErr.StatusCode == 403 || apiErr.StatusCode == 503) {
+			*state = previous
+		}
 		diags.AddError("Error applying configuration binding", err.Error())
 		return
 	}

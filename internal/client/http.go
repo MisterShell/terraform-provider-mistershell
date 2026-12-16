@@ -68,15 +68,22 @@ func (c *Client) ConfigurationUpload(ctx context.Context, path string, body io.R
 }
 
 func (c *Client) doRequestBody(ctx context.Context, method, path, contentType string, body io.ReadSeeker) (json.RawMessage, *PaginationMeta, error) {
+	envelope, _, err := c.send(ctx, method, path, contentType, body)
+	return envelope.Data, envelope.Meta, err
+}
+
+// Some successful operations report pending reconciliation and local-only
+// completion separately from their data payload.
+func (c *Client) send(ctx context.Context, method, path, contentType string, body io.ReadSeeker) (responseEnvelope, int, error) {
 	for attempt := 1; ; attempt++ {
 		if body != nil {
 			if _, err := body.Seek(0, io.SeekStart); err != nil {
-				return nil, nil, fmt.Errorf("rewinding request body: %w", err)
+				return responseEnvelope{}, 0, fmt.Errorf("rewinding request body: %w", err)
 			}
 		}
 		req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
 		if err != nil {
-			return nil, nil, fmt.Errorf("creating request: %w", err)
+			return responseEnvelope{}, 0, fmt.Errorf("creating request: %w", err)
 		}
 		// The caller owns seekable uploads; HTTP must not close a file needed
 		// by a rate-limit retry (or by the caller after this request).
@@ -89,35 +96,35 @@ func (c *Client) doRequestBody(ctx context.Context, method, path, contentType st
 
 		resp, err := c.HTTPClient.Do(req)
 		if err != nil {
-			return nil, nil, fmt.Errorf("executing request: %w", err)
+			return responseEnvelope{}, 0, fmt.Errorf("executing request: %w", err)
 		}
 		respBody, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
-			return nil, nil, fmt.Errorf("reading response: %w", err)
+			return responseEnvelope{}, 0, fmt.Errorf("reading response: %w", err)
 		}
 
 		if resp.StatusCode == http.StatusTooManyRequests && attempt < retryMaxAttempts {
 			if err := c.waitRetry(ctx, retryAfterDelay(resp.Header.Get("Retry-After"), attempt)); err != nil {
-				return nil, nil, err
+				return responseEnvelope{}, 0, err
 			}
 			continue
 		}
 		if resp.StatusCode == http.StatusNotFound {
-			return nil, nil, &NotFoundError{Path: path}
+			return responseEnvelope{}, 0, &NotFoundError{Path: path}
 		}
 		if resp.StatusCode == http.StatusNoContent {
-			return nil, nil, nil
+			return responseEnvelope{}, resp.StatusCode, nil
 		}
 
 		var envelope responseEnvelope
 		if err := json.Unmarshal(respBody, &envelope); err != nil {
-			return nil, nil, fmt.Errorf("decoding response (status %d): %w", resp.StatusCode, err)
+			return responseEnvelope{}, 0, fmt.Errorf("decoding response (status %d): %w", resp.StatusCode, err)
 		}
-		if !envelope.Success {
-			return nil, nil, &APIError{StatusCode: resp.StatusCode, Message: envelope.Message}
+		if !envelope.Success || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return responseEnvelope{}, 0, &APIError{StatusCode: resp.StatusCode, Message: envelope.Message}
 		}
-		return envelope.Data, envelope.Meta, nil
+		return envelope, resp.StatusCode, nil
 	}
 }
 

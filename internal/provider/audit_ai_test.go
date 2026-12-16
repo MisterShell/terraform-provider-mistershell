@@ -14,17 +14,17 @@ import (
 func TestAccAuditAIModelPromptAgentLifecycle(t *testing.T) {
 	testAccPreCheck(t)
 	build := func(settings bool, agentType string) string {
-		modelConfig, promptSchema, agentConfig := "", "", ""
+		modelConfig, promptSchema, agentConfig := `config={api_key="audit-test-secret"}`, "", ""
 		if settings {
-			modelConfig = `config = {base_url="http://localhost:11434", api_key="audit-test-secret"}`
+			modelConfig = `config = {base_url="http://localhost:11434/v1", api_key="audit-test-secret"}`
 			promptSchema = `variable_schema={type="object",properties={subject={type="string"}}}`
 			agentConfig = `config={token_budget=321, temperature=0.5}`
 		}
 		return fmt.Sprintf(`
 resource "mistershell_ai_model" "audit" {
  name="%saudit-model"
- model_provider="ollama"
- model_id="llama3"
+ model_provider="openai"
+ model_id="gpt-4o"
  %s
 }
 resource "mistershell_ai_prompt" "audit" {
@@ -96,7 +96,7 @@ data "mistershell_ai_prompt_variables" "audit" {}
 		{PreConfig: func() {
 			c := testAccClient()
 			ctx := context.Background()
-			if _, e := c.UpdateAIModel(ctx, liveModelID, client.AIModelUpdateInput{Config: []byte(`{"base_url":"http://drift.invalid"}`)}); e != nil {
+			if _, e := c.UpdateAIModel(ctx, liveModelID, client.AIModelUpdateInput{Config: []byte(`{"base_url":"http://drift.invalid/v1","api_key":"audit-test-secret"}`)}); e != nil {
 				t.Fatal(e)
 			}
 			if _, e := c.UpdateAIPrompt(ctx, livePromptID, client.AIPromptUpdateInput{VariableSchema: []byte(`{"type":"string"}`)}); e != nil {
@@ -108,7 +108,7 @@ data "mistershell_ai_prompt_variables" "audit" {}
 				t.Fatal(e)
 			}
 		}, Config: build(true, "chat"), PlanOnly: true, ExpectNonEmptyPlan: true},
-		{Config: build(true, "chat"), Check: resource.ComposeAggregateTestCheckFunc(resource.TestCheckResourceAttr("mistershell_ai_model.audit", "config.base_url", "http://localhost:11434"), resource.TestCheckResourceAttr("mistershell_ai_model.audit", "config.api_key", "audit-test-secret"), resource.TestCheckResourceAttr("mistershell_ai_agent.audit", "config.token_budget", "321"), resource.TestCheckResourceAttr("mistershell_ai_prompt.audit", "variable_schema.type", "object"))},
+		{Config: build(true, "chat"), Check: resource.ComposeAggregateTestCheckFunc(resource.TestCheckResourceAttr("mistershell_ai_model.audit", "config.base_url", "http://localhost:11434/v1"), resource.TestCheckResourceAttr("mistershell_ai_model.audit", "config.api_key", "audit-test-secret"), resource.TestCheckResourceAttr("mistershell_ai_agent.audit", "config.token_budget", "321"), resource.TestCheckResourceAttr("mistershell_ai_prompt.audit", "variable_schema.type", "object"))},
 		{Config: build(false, "background"), Check: checkRemoteCleared},
 		{Config: build(false, "background"), PlanOnly: true},
 	}})

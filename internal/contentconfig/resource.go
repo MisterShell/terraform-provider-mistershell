@@ -7,18 +7,33 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"terraform-provider-mistershell/internal/client"
 	"time"
 )
+
+// Ownership can change after planning. Never echo a server response to a
+// request that carries signed license material.
+func manualLicenseError(err error, fallback string) error {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict {
+		return fmt.Errorf("license operation conflicted with the current installation. Review mistershell_license_management and any pending subscription changes before retrying")
+	}
+	if fallback != "" {
+		return errors.New(fallback)
+	}
+	return err
+}
 
 func (r *Resource) Create(ctx context.Context, q resource.CreateRequest, p *resource.CreateResponse) {
 	state := tfsdk.State{Schema: q.Plan.Schema, Raw: q.Plan.Raw}
@@ -34,7 +49,7 @@ func (r *Resource) Create(ctx context.Context, q resource.CreateRequest, p *reso
 		var preview json.RawMessage
 		preview, e = r.client.ConfigurationRequest(ctx, "POST", "/api/v1/licenses/preview", map[string]any{"license_key": key})
 		if e != nil {
-			e = fmt.Errorf("license preview failed; verify the signed key and license write permission (server details withheld to protect the key)")
+			e = manualLicenseError(e, "license preview failed; verify the signed key and license write permission (server details withheld to protect the key)")
 			break
 		}
 		var v struct {
@@ -55,7 +70,7 @@ func (r *Resource) Create(ctx context.Context, q resource.CreateRequest, p *reso
 		}
 		b, e = r.client.ConfigurationRequest(ctx, "POST", "/api/v1/licenses", map[string]any{"license_key": key, "confirm_over_capacity": boolValue(ctx, q.Plan, "confirm_over_capacity")})
 		if e != nil {
-			e = fmt.Errorf("license installation failed; verify key, capacity confirmation and write permission (server details withheld to protect the key)")
+			e = manualLicenseError(e, "license installation failed; verify key, capacity confirmation and write permission (server details withheld to protect the key)")
 			break
 		}
 		var o map[string]json.RawMessage
@@ -251,6 +266,9 @@ func (r *Resource) Delete(ctx context.Context, q resource.DeleteRequest, p *reso
 		}
 	}
 	if e != nil {
+		if r.kind == "license" {
+			e = manualLicenseError(e, "")
+		}
 		p.Diagnostics.AddError("Error deleting "+r.kind, e.Error())
 	}
 }
@@ -302,6 +320,10 @@ func (r *Resource) refresh(ctx context.Context, s *tfsdk.State, b json.RawMessag
 	o, e := object(b)
 	if e != nil {
 		d.AddError("Invalid API response", e.Error())
+		return d
+	}
+	if r.kind == "license" && jsonString(o["install_channel"]) == "subscription" {
+		d.AddError("License managed by a subscription", "Use the license data source for reads. If previously managed as a manual license, remove its Terraform state binding without destroying the license.")
 		return d
 	}
 	if v, ok := o["id"]; ok {
